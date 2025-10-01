@@ -18,11 +18,8 @@ namespace pg {
 
 namespace detail {
 
-template < size_t Index, typename T >
+template <typename T>
 struct nth_param {
-    enum {
-        index = Index
-    };
     typedef T type;
     typedef io::traits::best_formatter<type> best_formatter;
     static constexpr protocol_data_format data_format = best_formatter::value;
@@ -105,11 +102,8 @@ private:
 
 };
 
-template < size_t Index, typename T >
-struct nth_param < Index, boost::optional< T > > {
-    enum {
-        index = Index
-    };
+template <typename T>
+struct nth_param < boost::optional < T > > {
     typedef T type;
     typedef io::traits::best_formatter<type> best_formatter;
     static constexpr protocol_data_format data_format = best_formatter::value;
@@ -125,7 +119,7 @@ struct nth_param < Index, boost::optional< T > > {
     write_value (std::vector<byte>& buffer, boost::optional<type> const& value)
     {
         if (value.is_initialized()) {
-            return nth_param< Index, T >::write_value( buffer, *value );
+            return nth_param< T >::write_value (buffer, *value );
         }
         // NULL value
         return io::protocol_write< BINARY_DATA_FORMAT >( buffer, (integer)-1 );
@@ -140,14 +134,11 @@ struct nth_param < Index, boost::optional< T > > {
 };
 
 
-template < size_t Index, typename ... T >
+template < typename ... T >
 struct format_selector;
 
 template < typename T >
-struct format_selector< 0, T > {
-    enum {
-        index = 0
-    };
+struct format_selector < T > {
     typedef T type;
     typedef io::traits::best_formatter<type> best_formatter;
     typedef typename best_formatter::type formatter_type;
@@ -176,26 +167,23 @@ struct format_selector< 0, T > {
     static void
     write_param_value( std::vector<byte>& buffer, type const& value)
     {
-        nth_param<index, T>::write_value(buffer, value);
+        nth_param< T >::write_value(buffer, value);
     }
 
     static size_t
     size( type const& value )
     {
-        return nth_param< index, T >::size(value);
+        return nth_param < T >::size(value);
     }
 };
 
-template < size_t N, typename T, typename ... Y >
-struct format_selector< N, T, Y ... > {
-    enum {
-        index = N
-    };
+template < typename T, typename ... Y >
+struct format_selector< T, Y ... > {
     typedef T type;
     typedef io::traits::best_formatter<type> best_formatter;
     typedef typename best_formatter::type formatter_type;
 
-    typedef format_selector< N - 1, Y ...> next_param_type;
+    typedef format_selector< Y ...> next_param_type;
 
     typedef io::traits::cpppg_data_mapping< T > data_mapping;
 
@@ -226,13 +214,13 @@ struct format_selector< N, T, Y ... > {
     write_param_value( std::vector<byte>& buffer, type const& value,
             Y const& ... next )
     {
-        nth_param<index, T>::write_value(buffer, value);
+        nth_param<T>::write_value(buffer, value);
         next_param_type::write_param_value(buffer, next ...);
     }
     static size_t
     size( type const& value, Y const& ... next )
     {
-        return nth_param< index, T >::size(value) + next_param_type::size(next ...);
+        return nth_param< T >::size(value) + next_param_type::size(next ...);
     }
 };
 
@@ -241,31 +229,26 @@ struct format_selector< N, T, Y ... > {
  */
 template < typename ... T >
 struct is_text_format {
-    enum {
-        size = sizeof ... (T),
-        last_index = size - 1
-    };
-    typedef format_selector< last_index, T... > last_selector;
+    typedef format_selector< T... > last_selector;
     static constexpr bool value = last_selector::single_format &&
             last_selector::data_format == TEXT_DATA_FORMAT;
 };
 
 
 
-template < bool, typename IndexTuple, typename ... T >
+template < bool, typename ... T >
 struct param_format_builder;
 
 /**
  * Specialization for params that are only in text format
  */
-template < size_t ... Indexes, typename ... T >
-struct param_format_builder< true, util::indexes_tuple< Indexes ... >, T ... > {
+template < typename ... T >
+struct param_format_builder< true, T ... > {
     enum {
         size = sizeof ... (T),
-        last_index = size - 1
     };
 
-    typedef format_selector< last_index, T... > first_selector;
+    typedef format_selector< T... > first_selector;
     static constexpr protocol_data_format  data_format = first_selector::data_format;
 
 
@@ -291,14 +274,13 @@ struct param_format_builder< true, util::indexes_tuple< Indexes ... >, T ... > {
 /**
  * Specialization for params that use binary format or mixed formats
  */
-template < size_t ... Indexes, typename ... T >
-struct param_format_builder< false, util::indexes_tuple< Indexes ... >, T ... > {
+template < typename ... T >
+struct param_format_builder< false, T ... > {
     enum {
         size = sizeof ... (T),
-        last_index = size - 1
     };
 
-    typedef format_selector< last_index, T... > first_selector;
+    typedef format_selector < T... > first_selector;
     static constexpr protocol_data_format  data_format = first_selector::data_format;
 
 
@@ -327,7 +309,6 @@ struct param_format_builder< false, util::indexes_tuple< Indexes ... >, T ... > 
 template < typename ... T >
 struct param_formatter : param_format_builder <
         is_text_format< T ... >::value,
-        typename util::index_builder< sizeof ... (T) >::type,
         T ... > {
 
 };
